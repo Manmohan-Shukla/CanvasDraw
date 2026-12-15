@@ -95,12 +95,12 @@ export class GameClass {
     if (stroke.points.length === 0) return;
 
     this.ctx.save();
-    this.ctx.globalCompositeOperation = "destination-out";
+    this.ctx.globalCompositeOperation = "source-over";
     this.ctx.lineCap = "round";
     this.ctx.lineJoin = "round";
     this.ctx.lineWidth = Math.max(8, stroke.strokeWidth * 2);
-    this.ctx.strokeStyle = "rgba(0,0,0,1)";
-    this.ctx.fillStyle = "rgba(0,0,0,1)";
+    this.ctx.strokeStyle = "#000000";
+    this.ctx.fillStyle = "#000000";
 
     if (stroke.points.length === 1) {
       const p = stroke.points[0];
@@ -244,7 +244,7 @@ export class GameClass {
 
   private clearCanvas() {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.ctx.fillStyle = "rgba(0,0,0)";
+    this.ctx.fillStyle = "#000000";
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
     for (const item of this.items) {
