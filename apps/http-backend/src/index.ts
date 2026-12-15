@@ -36,7 +36,7 @@ app.post("/signin", async (req: Request, res: Response) => {
 
   if (!user) {
     res.status(403).json({
-      message: " NOT AUTHORIZED SIGNin endpoint",
+      message: " NOT AUTHORIZED SIGNIN endpoint",
     });
     return;
   }

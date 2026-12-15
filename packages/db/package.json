@@ -2,6 +2,7 @@
   "name": "@repo/db",
   "version": "1.0.0",
   "main": "index.js",
+  "type": "module",
   "scripts": {
     "generate": "prisma generate"
   },
@@ -19,4 +20,5 @@
     "@prisma/client": "6.10.1",
     "prisma": "^6.10.1"
   }
+  
 }
