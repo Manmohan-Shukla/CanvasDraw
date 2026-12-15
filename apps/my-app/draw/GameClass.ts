@@ -65,7 +65,7 @@ export class GameClass {
   private width = 5;
   private color = "#ffffff";
   private isEraser = false;
-  private selected: Tool | "text" = "rectangle";
+  private selected: Tool = "rectangle";
 
   // Active floating text input overlay
   private activeTextInput: HTMLInputElement | null = null;
@@ -153,7 +153,7 @@ export class GameClass {
   private drawGrid() {
     const baseGridSize = 40;
     const scaledGrid = baseGridSize * this.scale;
-    if (scaledGrid < 10) return; // Avoid dense rendering when zoomed far out
+    if (scaledGrid < 10) return;
 
     const startX = ((this.panX % scaledGrid) + scaledGrid) % scaledGrid;
     const startY = ((this.panY % scaledGrid) + scaledGrid) % scaledGrid;
@@ -332,7 +332,6 @@ export class GameClass {
   private wheelHandler = (e: WheelEvent) => {
     e.preventDefault();
 
-    // Zoom with Ctrl/Cmd + Wheel or plain Wheel (Excalidraw-style zoom)
     const zoomIntensity = 0.0015;
     const zoomFactor = Math.exp(-e.deltaY * zoomIntensity);
     this.setZoom(this.scale * zoomFactor, e.clientX, e.clientY);
@@ -343,7 +342,6 @@ export class GameClass {
   };
 
   private mouseDownHandler = (e: MouseEvent) => {
-    // Middle mouse button pans anywhere on the infinite canvas
     if (e.button === 1) {
       this.isPanning = true;
       this.panStartScreenX = e.clientX - this.panX;
@@ -393,13 +391,15 @@ export class GameClass {
       return;
     }
 
+    if (this.selected === "text") return;
+
     this.clearCanvas();
     const shape = createShape(
       this.startX,
       this.startY,
       worldPt.x,
       worldPt.y,
-      this.selected as Tool,
+      this.selected,
       this.width
     ) as ColoredShape | null;
 
@@ -439,12 +439,14 @@ export class GameClass {
       return;
     }
 
+    if (this.selected === "text") return;
+
     const shape = createShape(
       this.startX,
       this.startY,
       worldPt.x,
       worldPt.y,
-      this.selected as Tool,
+      this.selected,
       this.width
     ) as ColoredShape | null;
 
@@ -486,19 +488,19 @@ export class GameClass {
     };
   }
 
-  setTool(tool: Tool | "text") {
+  public setTool(tool: Tool) {
     this.selected = tool;
     if (tool === "text") {
       this.isEraser = false;
     }
   }
 
-  setColor(color: string) {
+  public setColor(color: string) {
     this.color = color;
     this.isEraser = false;
   }
 
-  setEraser(enabled: boolean) {
+  public setEraser(enabled: boolean) {
     this.isEraser = enabled;
     if (!enabled) {
       this.currentEraseStroke = null;
