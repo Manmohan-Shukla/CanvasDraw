@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import jwt, { JwtPayload } from "jsonwebtoken";
 // @ts-ignore
@@ -46,16 +47,25 @@ function safeSend(ws: WebSocket, payload: Record<string, unknown>): void {
   }
 }
 
-function extractToken(requestUrl: string | undefined): string {
-  if (!requestUrl) {
-    return "";
-  }
+function extractToken(request: IncomingMessage): string {
+  const requestUrl = request.url || "";
   const queryIndex = requestUrl.indexOf("?");
-  if (queryIndex === -1) {
-    return "";
+  let rawToken = "";
+
+  if (queryIndex !== -1) {
+    const params = new URLSearchParams(requestUrl.slice(queryIndex + 1));
+    rawToken = params.get("token") || "";
   }
-  const params = new URLSearchParams(requestUrl.slice(queryIndex + 1));
-  const rawToken = params.get("token") || "";
+
+  if (!rawToken) {
+    const headerToken = request.headers["token"];
+    if (typeof headerToken === "string") {
+      rawToken = headerToken;
+    } else if (typeof request.headers["authorization"] === "string") {
+      rawToken = request.headers["authorization"];
+    }
+  }
+
   return rawToken.replace(/^Bearer\s+/i, "").trim();
 }
 
@@ -72,7 +82,10 @@ function checkUser(token: string): string | null {
     const id = rawId !== undefined && rawId !== null ? String(rawId).trim() : "";
     return id || null;
   } catch (err) {
-    console.error("[auth] JWT verification failed:", err instanceof Error ? err.message : err);
+    console.error(
+      "[auth] JWT verification failed:",
+      err instanceof Error ? err.message : err
+    );
     return null;
   }
 }
@@ -103,12 +116,33 @@ function broadcastToRoom(roomId: string, payload: Record<string, unknown>): void
 
 const wss = new WebSocketServer({ port });
 
+const heartbeat = setInterval(() => {
+  for (const user of users) {
+    if (user.ws.readyState !== WebSocket.OPEN) {
+      user.rooms.clear();
+      removeUser(user);
+      continue;
+    }
+    try {
+      user.ws.ping();
+    } catch {
+      user.rooms.clear();
+      user.ws.terminate();
+      removeUser(user);
+    }
+  }
+}, 25000);
+
+wss.on("close", () => {
+  clearInterval(heartbeat);
+});
+
 wss.on("error", (err) => {
   console.error("[wss] server error:", err);
 });
 
-wss.on("connection", function onConnection(ws: WebSocket, request) {
-  const token = extractToken(request.url);
+wss.on("connection", function onConnection(ws: WebSocket, request: IncomingMessage) {
+  const token = extractToken(request);
   const userId = checkUser(token);
 
   if (!userId) {
@@ -200,9 +234,10 @@ wss.on("connection", function onConnection(ws: WebSocket, request) {
         }
 
         const numericUserId = Number(currentUser.userId);
-        const dbUserId = Number.isSafeInteger(numericUserId) && String(numericUserId) === currentUser.userId
-          ? numericUserId
-          : currentUser.userId;
+        const dbUserId =
+          Number.isSafeInteger(numericUserId) && String(numericUserId) === currentUser.userId
+            ? numericUserId
+            : currentUser.userId;
 
         await prismaClient.chat.create({
           data: {
