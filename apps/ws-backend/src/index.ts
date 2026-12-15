@@ -1,133 +1,230 @@
 import { WebSocketServer, WebSocket } from "ws";
 import jwt, { JwtPayload } from "jsonwebtoken";
-//@ts-ignore
+// @ts-ignore
 import { prismaClient } from "@repo/db/db";
-//@ts-ignore
+// @ts-ignore
 import { JWT_SECRET } from "@repo/backend-common/config";
 
+process.on("uncaughtException", (err) => {
+  console.error("[fatal] uncaughtException:", err);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[fatal] unhandledRejection:", reason);
+});
+
 const port = Number(process.env.PORT) || 8080;
-const secret = process.env.JWT_SECRET || JWT_SECRET;
-const wss = new WebSocketServer({ port });
+const secret = (process.env.JWT_SECRET || JWT_SECRET || "").trim();
+
+if (!secret) {
+  console.warn("[warn] JWT_SECRET is not set; all token checks will fail.");
+}
+if (!process.env.DATABASE_URL) {
+  console.warn("[warn] DATABASE_URL is not set; database writes will fail.");
+}
 
 interface User {
   ws: WebSocket;
-  rooms: string[];
+  rooms: Set<string>;
   userId: string;
 }
 
-const users: User[] = [];
+const users = new Set<User>();
+
+function removeUser(user: User): void {
+  users.delete(user);
+}
+
+function safeSend(ws: WebSocket, payload: Record<string, unknown>): void {
+  if (ws.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  try {
+    ws.send(JSON.stringify(payload));
+  } catch (err) {
+    console.error("[ws] send failed:", err);
+  }
+}
+
+function extractToken(requestUrl: string | undefined): string {
+  if (!requestUrl) {
+    return "";
+  }
+  const queryIndex = requestUrl.indexOf("?");
+  if (queryIndex === -1) {
+    return "";
+  }
+  const params = new URLSearchParams(requestUrl.slice(queryIndex + 1));
+  const rawToken = params.get("token") || "";
+  return rawToken.replace(/^Bearer\s+/i, "").trim();
+}
 
 function checkUser(token: string): string | null {
   if (!token || !secret) {
     return null;
   }
-
   try {
-    const decoded = jwt.verify(token, secret) as JwtPayload;
-    if (typeof decoded === "string" || !decoded) {
+    const decoded = jwt.verify(token, secret) as JwtPayload | string;
+    if (!decoded || typeof decoded === "string") {
       return null;
     }
-
-    const id = decoded.userId ?? decoded.id ?? decoded.sub;
-    return id ? String(id) : null;
-  } catch (e) {
-    console.error("JWT verification failed:", e instanceof Error ? e.message : e);
+    const rawId = decoded.userId ?? decoded.id ?? decoded.sub;
+    const id = rawId !== undefined && rawId !== null ? String(rawId).trim() : "";
+    return id || null;
+  } catch (err) {
+    console.error("[auth] JWT verification failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }
 
-wss.on("connection", function connection(ws, request) {
-  const url = request.url ?? "/";
-  const queryString = url.includes("?") ? url.split("?")[1] : "";
-  const queryParams = new URLSearchParams(queryString);
-  const rawToken = queryParams.get("token") || "";
-  const token = rawToken.replace(/^Bearer\s+/i, "").trim();
+function normalizeRoomId(rawRoomId: unknown): string | null {
+  if (rawRoomId === undefined || rawRoomId === null) {
+    return null;
+  }
+  const roomId = String(rawRoomId).trim();
+  if (!roomId || roomId === "undefined" || roomId === "null") {
+    return null;
+  }
+  return roomId;
+}
+
+function broadcastToRoom(roomId: string, payload: Record<string, unknown>): void {
+  const serialized = JSON.stringify(payload);
+  for (const user of users) {
+    if (user.ws.readyState === WebSocket.OPEN && user.rooms.has(roomId)) {
+      try {
+        user.ws.send(serialized);
+      } catch (err) {
+        console.error("[broadcast] failed for user:", user.userId, err);
+      }
+    }
+  }
+}
+
+const wss = new WebSocketServer({ port });
+
+wss.on("error", (err) => {
+  console.error("[wss] server error:", err);
+});
+
+wss.on("connection", function onConnection(ws: WebSocket, request) {
+  const token = extractToken(request.url);
   const userId = checkUser(token);
 
   if (!userId) {
-    ws.close(1008, "Unauthorized");
+    try {
+      ws.close(1008, "Unauthorized");
+    } catch {
+      ws.terminate();
+    }
     return;
   }
 
   const currentUser: User = {
-    userId,
-    rooms: [],
     ws,
+    rooms: new Set<string>(),
+    userId,
   };
-  users.push(currentUser);
+  users.add(currentUser);
 
-  ws.on("close", () => {
-    const idx = users.indexOf(currentUser);
-    if (idx !== -1) {
-      users.splice(idx, 1);
-    }
+  const cleanup = () => {
+    currentUser.rooms.clear();
+    removeUser(currentUser);
+  };
+
+  ws.on("close", cleanup);
+  ws.on("error", (err) => {
+    console.error("[ws] client socket error:", err);
+    cleanup();
   });
 
-  ws.on("message", async function message(data) {
-    let parsedData: any;
+  ws.on("message", async function onMessage(rawData) {
+    let parsed: Record<string, unknown>;
     try {
-      const raw = typeof data === "string" ? data : data.toString();
-      parsedData = JSON.parse(raw);
+      const text = typeof rawData === "string" ? rawData : rawData.toString("utf8");
+      const value = JSON.parse(text);
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        safeSend(ws, { type: "error", message: "Payload must be a JSON object" });
+        return;
+      }
+      parsed = value as Record<string, unknown>;
     } catch {
-      ws.send(JSON.stringify({ type: "error", message: "Invalid JSON payload" }));
+      safeSend(ws, { type: "error", message: "Invalid JSON payload" });
       return;
     }
 
-    if (parsedData.type === "join_room") {
-      const roomId = String(parsedData.roomId ?? "").trim();
-      if (!roomId || roomId === "undefined" || roomId === "null") {
-        ws.send(JSON.stringify({ type: "error", message: "Invalid roomId" }));
-        return;
-      }
-      if (!currentUser.rooms.includes(roomId)) {
-        currentUser.rooms.push(roomId);
-      }
-      ws.send(JSON.stringify({ type: "joined_room", roomId }));
+    const eventType = typeof parsed.type === "string" ? parsed.type.trim() : "";
+
+    if (!eventType) {
+      safeSend(ws, { type: "error", message: "Missing message type" });
       return;
     }
 
-    if (parsedData.type === "leave_room") {
-      const roomId = String(parsedData.roomId ?? "").trim();
-      currentUser.rooms = currentUser.rooms.filter((x) => x !== roomId);
-      ws.send(JSON.stringify({ type: "left_room", roomId }));
-      return;
-    }
-
-    if (parsedData.type === "chat") {
-      const roomIdStr = String(parsedData.roomId ?? "").trim();
-      const numericRoomId = Number(roomIdStr);
-      const chatMessage = parsedData.message;
-
-      if (!roomIdStr || !Number.isFinite(numericRoomId) || typeof chatMessage !== "string") {
-        ws.send(JSON.stringify({ type: "error", message: "Invalid roomId or message" }));
+    try {
+      if (eventType === "join_room") {
+        const roomId = normalizeRoomId(parsed.roomId);
+        if (!roomId) {
+          safeSend(ws, { type: "error", message: "Invalid roomId" });
+          return;
+        }
+        currentUser.rooms.add(roomId);
+        safeSend(ws, { type: "joined_room", roomId });
         return;
       }
 
-      try {
+      if (eventType === "leave_room") {
+        const roomId = normalizeRoomId(parsed.roomId);
+        if (!roomId) {
+          safeSend(ws, { type: "error", message: "Invalid roomId" });
+          return;
+        }
+        currentUser.rooms.delete(roomId);
+        safeSend(ws, { type: "left_room", roomId });
+        return;
+      }
+
+      if (eventType === "chat") {
+        const roomId = normalizeRoomId(parsed.roomId);
+        const numericRoomId = roomId ? Number(roomId) : NaN;
+        const chatMessage = parsed.message;
+
+        if (
+          !roomId ||
+          !Number.isInteger(numericRoomId) ||
+          numericRoomId <= 0 ||
+          typeof chatMessage !== "string" ||
+          !chatMessage.trim()
+        ) {
+          safeSend(ws, { type: "error", message: "Invalid roomId, message, or user" });
+          return;
+        }
+
+        const numericUserId = Number(currentUser.userId);
+        const dbUserId = Number.isSafeInteger(numericUserId) && String(numericUserId) === currentUser.userId
+          ? numericUserId
+          : currentUser.userId;
+
         await prismaClient.chat.create({
           data: {
             roomId: numericRoomId,
             message: chatMessage,
-            userId: currentUser.userId,
+            userId: dbUserId as never,
           },
         });
 
-        const payload = JSON.stringify({
+        broadcastToRoom(roomId, {
           type: "chat",
           message: chatMessage,
-          roomId: roomIdStr,
+          roomId,
           userId: currentUser.userId,
         });
-
-        users.forEach((user) => {
-          if (user.ws.readyState === WebSocket.OPEN && user.rooms.includes(roomIdStr)) {
-            user.ws.send(payload);
-          }
-        });
-      } catch (err) {
-        console.error("Error saving/broadcasting chat:", err);
-        ws.send(JSON.stringify({ type: "error", message: "Failed to send message" }));
+        return;
       }
+
+      safeSend(ws, { type: "error", message: `Unsupported message type: ${eventType}` });
+    } catch (err) {
+      console.error(`[ws] error handling "${eventType}":`, err);
+      safeSend(ws, { type: "error", message: `Failed to process ${eventType}` });
     }
   });
 });
