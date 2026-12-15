@@ -393,16 +393,13 @@ export class GameClass {
 
     if (this.selected === "text") return;
 
-    const shapeTool: "rectangle" | "circle" | "triangle" =
-      this.selected === "square" ? "rectangle" : this.selected;
-
     this.clearCanvas();
     const shape = createShape(
       this.startX,
       this.startY,
       worldPt.x,
       worldPt.y,
-      shapeTool,
+      this.selected,
       this.width
     ) as ColoredShape | null;
 
@@ -444,15 +441,12 @@ export class GameClass {
 
     if (this.selected === "text") return;
 
-    const shapeTool: "rectangle" | "circle" | "triangle" =
-      this.selected === "square" ? "rectangle" : this.selected;
-
     const shape = createShape(
       this.startX,
       this.startY,
       worldPt.x,
       worldPt.y,
-      shapeTool,
+      this.selected,
       this.width
     ) as ColoredShape | null;
 
