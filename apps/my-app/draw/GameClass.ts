@@ -177,7 +177,7 @@ export class GameClass {
 
   private drawShape(shape: ColoredShape) {
     this.ctx.save();
-    this.ctx.lineWidth = shape.strokeWidth;
+    this.ctx.lineWidth = shape.strokeWidth ?? this.width ?? 5;
     this.ctx.strokeStyle = shape.color || this.color || "#ffffff";
 
     if (shape.type === "rectangle" || shape.type === "square") {
