@@ -4,7 +4,6 @@ import {
   CaseUpper,
   CircleIcon,
   RectangleHorizontalIcon,
-  SquareIcon,
   TriangleIcon,
 } from "lucide-react";
 
@@ -25,14 +24,6 @@ export default function TopBar({
             setSelected("rectangle");
           }}
           name="rectangle"
-        />
-        <Iconbotton
-          activated={selected === "square"}
-          icon={<SquareIcon />}
-          onClick={() => {
-            setSelected("square");
-          }}
-          name="square"
         />
         <Iconbotton
           activated={selected === "triangle"}
