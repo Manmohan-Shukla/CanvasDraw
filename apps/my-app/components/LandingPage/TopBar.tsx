@@ -1,28 +1,12 @@
 import Iconbotton from "@/components/ColorElement/Icon";
+import { Tool } from "@/@types/ToolType";
 import {
+  CaseUpper,
   CircleIcon,
   RectangleHorizontalIcon,
   SquareIcon,
-  // EraserIcon,
-  // HandIcon,
-  // Minus,
-  // MoveRight,
-  // PencilIcon,
-  //  CaseUpper,
   TriangleIcon,
 } from "lucide-react";
-
-type Tool =
-  | "circle"
-  | "rectangle"
-  // | "pencil"
-  // | "arrow"
-  // | "erasure"
-  | "triangle"
-  | "square";
-// | "text"
-// | "line"
-// | "select";
 
 export default function TopBar({
   selected,
@@ -32,33 +16,8 @@ export default function TopBar({
   setSelected: (t: Tool) => void;
 }) {
   return (
-    <div className="absolute top-5  left-1/2 overflow-hidden transform -translate-x-1/2 bg-gray-900 w-102 rounded-xl h-10 shadow">
-      <div className="flex  ">
-        {/* <Iconbotton
-          activated={selected === "select"}
-          icon={<HandIcon />}
-          onClick={() => {
-            setSelected("select");
-          }}
-          name="select"
-        /> */}
-
-        {/* <Iconbotton
-          activated={selected === "pencil"}
-          icon={<PencilIcon />}
-          onClick={() => {
-            setSelected("pencil");
-          }}
-          name="pencil"
-        />
-        <Iconbotton
-          activated={selected === "erasure"}
-          icon={<EraserIcon />}
-          onClick={() => {
-            setSelected("erasure");
-          }}
-          name="erasure"
-        /> */}
+    <div className="absolute top-5 left-1/2 overflow-hidden transform -translate-x-1/2 bg-gray-900 w-102 rounded-xl h-10 shadow">
+      <div className="flex">
         <Iconbotton
           activated={selected === "rectangle"}
           icon={<RectangleHorizontalIcon />}
@@ -75,7 +34,6 @@ export default function TopBar({
           }}
           name="square"
         />
-
         <Iconbotton
           activated={selected === "triangle"}
           icon={<TriangleIcon />}
@@ -92,22 +50,6 @@ export default function TopBar({
           }}
           name="circle"
         />
-        {/* <Iconbotton
-          activated={selected === "arrow"}
-          icon={<MoveRight />}
-          onClick={() => {
-            setSelected("arrow");
-          }}
-          name="arrow"
-        />
-        <Iconbotton
-          activated={selected === "line"}
-          icon={<Minus />}
-          onClick={() => {
-            setSelected("line");
-          }}
-          name="line"
-        />
         <Iconbotton
           activated={selected === "text"}
           icon={<CaseUpper />}
@@ -115,7 +57,7 @@ export default function TopBar({
             setSelected("text");
           }}
           name="text"
-        /> */}
+        />
       </div>
     </div>
   );
