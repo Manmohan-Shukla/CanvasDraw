@@ -1,95 +1,135 @@
 import { WebSocketServer, WebSocket } from "ws";
-import jwt from "jsonwebtoken"; //@ts-ignore
+import jwt, { JwtPayload } from "jsonwebtoken";
+//@ts-ignore
 import { prismaClient } from "@repo/db/db";
 //@ts-ignore
 import { JWT_SECRET } from "@repo/backend-common/config";
-const wss = new WebSocketServer({ port: 8080 });
+
+const port = Number(process.env.PORT) || 8080;
+const secret = process.env.JWT_SECRET || JWT_SECRET;
+const wss = new WebSocketServer({ port });
+
 interface User {
   ws: WebSocket;
   rooms: string[];
   userId: string;
 }
+
 const users: User[] = [];
 
 function checkUser(token: string): string | null {
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+  if (!token || !secret) {
+    return null;
+  }
 
-    if (typeof decoded == "string") {
+  try {
+    const decoded = jwt.verify(token, secret) as JwtPayload;
+    if (typeof decoded === "string" || !decoded) {
       return null;
     }
-    if (!decoded || !decoded.userId) {
-      return null;
-    }
-    return decoded.userId;
+
+    const id = decoded.userId ?? decoded.id ?? decoded.sub;
+    return id ? String(id) : null;
   } catch (e) {
+    console.error("JWT verification failed:", e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-//
-
 wss.on("connection", function connection(ws, request) {
-  const url = request.url;
-  if (!url) {
+  const url = request.url ?? "/";
+  const queryString = url.includes("?") ? url.split("?")[1] : "";
+  const queryParams = new URLSearchParams(queryString);
+  const rawToken = queryParams.get("token") || "";
+  const token = rawToken.replace(/^Bearer\s+/i, "").trim();
+  const userId = checkUser(token);
+
+  if (!userId) {
+    ws.close(1008, "Unauthorized");
     return;
   }
-  const queryParams = new URLSearchParams(url.split("?")[1]);
-  const token = queryParams.get("token") || "";
-  const userId = checkUser(token);
-  if (userId == null) {
-    ws.close();
-    return null;
-  }
 
-  users.push({
+  const currentUser: User = {
     userId,
     rooms: [],
     ws,
+  };
+  users.push(currentUser);
+
+  ws.on("close", () => {
+    const idx = users.indexOf(currentUser);
+    if (idx !== -1) {
+      users.splice(idx, 1);
+    }
   });
+
   ws.on("message", async function message(data) {
-    let parsedData;
-    if (typeof data !== "string") {
-      parsedData = JSON.parse(data.toString());
-    } else {
-      parsedData = JSON.parse(data); // {type: "join-room", roomId: 1}
+    let parsedData: any;
+    try {
+      const raw = typeof data === "string" ? data : data.toString();
+      parsedData = JSON.parse(raw);
+    } catch {
+      ws.send(JSON.stringify({ type: "error", message: "Invalid JSON payload" }));
+      return;
     }
 
     if (parsedData.type === "join_room") {
-      const user = users.find((x) => x.ws === ws);
-      user?.rooms.push(parsedData.roomId);
+      const roomId = String(parsedData.roomId ?? "").trim();
+      if (!roomId || roomId === "undefined" || roomId === "null") {
+        ws.send(JSON.stringify({ type: "error", message: "Invalid roomId" }));
+        return;
+      }
+      if (!currentUser.rooms.includes(roomId)) {
+        currentUser.rooms.push(roomId);
+      }
+      ws.send(JSON.stringify({ type: "joined_room", roomId }));
+      return;
     }
 
     if (parsedData.type === "leave_room") {
-      const user = users.find((x) => x.ws === ws);
-      if (!user) {
-        return;
-      }
-      user.rooms = user?.rooms.filter((x) => x === parsedData.room);
+      const roomId = String(parsedData.roomId ?? "").trim();
+      currentUser.rooms = currentUser.rooms.filter((x) => x !== roomId);
+      ws.send(JSON.stringify({ type: "left_room", roomId }));
+      return;
     }
 
     if (parsedData.type === "chat") {
-      const roomId = parsedData.roomId;
-      const message = parsedData.message;
+      const roomIdStr = String(parsedData.roomId ?? "").trim();
+      const numericRoomId = Number(roomIdStr);
+      const chatMessage = parsedData.message;
 
-      await prismaClient.chat.create({
-        data: {
-          roomId: Number(roomId),
-          message,
-          userId,
-        },
-      });
-      users.forEach((user) => {
-        if (user.rooms.includes(roomId)) {
-          user.ws.send(
-            JSON.stringify({
-              type: "chat",
-              message: message,
-              roomId,
-            })
-          );
-        }
-      });
+      if (!roomIdStr || !Number.isFinite(numericRoomId) || typeof chatMessage !== "string") {
+        ws.send(JSON.stringify({ type: "error", message: "Invalid roomId or message" }));
+        return;
+      }
+
+      try {
+        await prismaClient.chat.create({
+          data: {
+            roomId: numericRoomId,
+            message: chatMessage,
+            userId: currentUser.userId,
+          },
+        });
+
+        const payload = JSON.stringify({
+          type: "chat",
+          message: chatMessage,
+          roomId: roomIdStr,
+          userId: currentUser.userId,
+        });
+
+        users.forEach((user) => {
+          if (user.ws.readyState === WebSocket.OPEN && user.rooms.includes(roomIdStr)) {
+            user.ws.send(payload);
+          }
+        });
+      } catch (err) {
+        console.error("Error saving/broadcasting chat:", err);
+        ws.send(JSON.stringify({ type: "error", message: "Failed to send message" }));
+      }
     }
   });
 });
+
+console.log(`WebSocket server listening on port ${port}`);
