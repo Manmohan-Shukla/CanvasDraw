@@ -34,8 +34,6 @@ export class GameClass {
   private clicked = false;
   private startX = 0;
   private startY = 0;
-  private lastX = 0;
-  private lastY = 0;
   private width = 5;
   private color = "#ffffff";
   private isEraser = false;
@@ -62,6 +60,10 @@ export class GameClass {
     this.canvas.removeEventListener("mousedown", this.mouseDownHandler);
     this.canvas.removeEventListener("mouseup", this.mouseUpHandler);
     this.canvas.removeEventListener("mousemove", this.mouseMoveHandler);
+  }
+
+  public onResize() {
+    this.clearCanvas();
   }
 
   private drawShape(shape: ColoredShape) {
@@ -121,8 +123,6 @@ export class GameClass {
     this.clicked = true;
     this.startX = e.clientX;
     this.startY = e.clientY;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
 
     if (this.isEraser) {
       this.currentEraseStroke = {
@@ -138,8 +138,6 @@ export class GameClass {
 
     if (this.isEraser && this.currentEraseStroke) {
       this.currentEraseStroke.points.push({ x: e.clientX, y: e.clientY });
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
       this.clearCanvas();
       this.drawEraseStroke(this.currentEraseStroke);
       return;
