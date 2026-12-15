@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "postinstall": "cd ../../packages/db && pnpm install && pnpm run generate",
-    "build": "tsc -b",
+    "postinstall": "pnpm --filter @repo/db run generate",
+    "build": "pnpm --filter @repo/db run generate && tsc -b",
     "start": "node ./dist/index.js",
     "dev": "pnpm run build && pnpm run start"
   },
