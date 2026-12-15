@@ -12,9 +12,10 @@ const Header = () => {
   const router = useRouter();
 
   const handleNavigate = (path: string) => {
-    setIsMenuOpen(false);
-    router.push(`${FRONTEND_URL}${path}`);
-  };
+  setIsMenuOpen(false);
+  const cleanPath = path.replace(/^\/+/, "");
+  router.push(`/${cleanPath}`);
+};
 
   const pathname = usePathname();
   const shouldShowOption =
