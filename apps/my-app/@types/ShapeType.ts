@@ -6,6 +6,7 @@ export type Shape =
       width: number;
       height: number;
       strokeWidth: number;
+      color?: string;
     }
   | {
       type: "circle";
@@ -13,9 +14,21 @@ export type Shape =
       centerY: number;
       radius: number;
       strokeWidth: number;
+      color?: string;
     }
   | {
       type: "triangle";
       points: { x: number; y: number }[];
       strokeWidth: number;
+      color?: string;
+    }
+  | {
+      type: "text";
+      id: string;
+      x: number;
+      y: number;
+      text: string;
+      fontSize: number;
+      strokeWidth?: number;
+      color?: string;
     };
