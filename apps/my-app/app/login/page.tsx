@@ -1,4 +1,5 @@
 "use client";
+
 import Header from "@/components/LandingPage/Header";
 import MockCanvas from "@/components/LandingPage/MockCanvas";
 import { Button } from "@/components/ui/button";
@@ -13,17 +14,22 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { BACKEND_URL, FRONTEND_URL } from "@/config";
+import { BACKEND_URL } from "@/config";
 import axios from "axios";
 import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { toast, Toaster } from "sonner";
+
 export default function CardDemo() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const [loading, setLoading] = useState(false);
   const router = useRouter();
-  async function signin() {
-    const email = emailRef.current?.value;
+
+  async function signin(e?: FormEvent) {
+    if (e) e.preventDefault();
+
+    const email = emailRef.current?.value?.trim();
     const password = passwordRef.current?.value;
 
     if (!email || !password) {
@@ -31,33 +37,49 @@ export default function CardDemo() {
       return;
     }
 
+    if (!BACKEND_URL) {
+      toast.error("Backend URL is not configured");
+      return;
+    }
+
+    setLoading(true);
     try {
-      const response = await axios.post(BACKEND_URL + "/signin", {
+      const baseUrl = BACKEND_URL.replace(/\/+$/, "");
+      const response = await axios.post(`${baseUrl}/signin`, {
         email,
         password,
       });
-      const token = response.data.token;
+
+      const token = response.data?.token;
+      if (!token) {
+        toast.error("Invalid response from server");
+        return;
+      }
+
       localStorage.setItem("token", token);
-      setTimeout(() => {
-        router.push(`${FRONTEND_URL}/canvas`);
-      }, 800);
       toast.success("You have successfully signed in");
+      setTimeout(() => {
+        router.push("/canvas");
+      }, 800);
     } catch (error) {
       console.error("Signin failed:", error);
       toast.error("Enter right credentials");
+    } finally {
+      setLoading(false);
     }
   }
+
   return (
     <div>
       <Header />
       <Toaster position="top-right" richColors />
-      <div className="bg-black h-screen grid grid-cols-6 gap-4 items-center ">
+      <div className="bg-black h-screen grid grid-cols-6 gap-4 items-center">
         <div className="w-full p-20 col-span-3 hidden lg:block">
           <MockCanvas />
         </div>
-        <div className="lg:col-span-3 col-span-6 ">
+        <div className="lg:col-span-3 col-span-6">
           <div className="bg-black flex justify-center items-center h-screen">
-            <Card className=" bg-gray-900 border-none w-full max-w-sm">
+            <Card className="bg-gray-900 border-none w-full max-w-sm">
               <CardHeader>
                 <CardTitle className="text-white">
                   Login to your account
@@ -67,16 +89,17 @@ export default function CardDemo() {
                 </CardDescription>
                 <CardAction>
                   <Button
+                    type="button"
                     className="text-white cursor-pointer"
                     variant="link"
-                    onClick={() => router.push(`${FRONTEND_URL}signup`)}
+                    onClick={() => router.push("/signup")}
                   >
                     Sign Up
                   </Button>
                 </CardAction>
               </CardHeader>
-              <CardContent>
-                <form>
+              <form onSubmit={signin}>
+                <CardContent>
                   <div className="flex flex-col gap-6">
                     <div className="grid gap-2">
                       <Label className="text-white" htmlFor="email">
@@ -98,7 +121,7 @@ export default function CardDemo() {
                         </Label>
                       </div>
                       <Input
-                        className="   text-white "
+                        className="text-white"
                         id="password"
                         type="password"
                         ref={passwordRef}
@@ -107,17 +130,17 @@ export default function CardDemo() {
                       />
                     </div>
                   </div>
-                </form>
-              </CardContent>
-              <CardFooter className="flex-col gap-2">
-                <Button
-                  type="submit"
-                  className="w-full cursor-pointer bg-gray-950"
-                  onClick={signin}
-                >
-                  Login
-                </Button>
-              </CardFooter>
+                </CardContent>
+                <CardFooter className="flex-col gap-2 pt-6">
+                  <Button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full cursor-pointer bg-gray-950"
+                  >
+                    {loading ? "Signing in..." : "Login"}
+                  </Button>
+                </CardFooter>
+              </form>
             </Card>
           </div>
         </div>
