@@ -30,7 +30,7 @@ export function Canvas({
     const handleResize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
-      g.onResize?.();
+      g.onResize();
     };
 
     window.addEventListener("resize", handleResize);
